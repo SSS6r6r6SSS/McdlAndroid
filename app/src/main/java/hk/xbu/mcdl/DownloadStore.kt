@@ -23,6 +23,13 @@ internal data class DownloadStatus(val id: Long, val title: String, val status: 
 }
 
 internal object DownloadStore {
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    private data class LiveProgress(val bytes: Long, val total: Long, val speed: Long)
+    private val live = java.util.concurrent.ConcurrentHashMap<Long, LiveProgress>()
+    fun publishProgress(id: Long, bytes: Long, total: Long, speed: Long) {
+        live[id] = LiveProgress(bytes, total, speed)
+        synchronized(changes) { changes.value = changes.value + 1 }
+    }
     private fun prefs(c: Context) = c.getSharedPreferences("managed_downloads", Context.MODE_PRIVATE)
     private fun legacy(c: Context) = c.getSharedPreferences("downloads", Context.MODE_PRIVATE)
     @Synchronized private fun write(c: Context, id: Long, value: JSONObject) {
@@ -31,6 +38,8 @@ internal object DownloadStore {
     @Synchronized fun update(c: Context, id: Long, change: (JSONObject) -> Unit) {
         val raw = prefs(c).getString(id.toString(), null) ?: return
         val value = JSONObject(raw); change(value); write(c, id, value)
+        if (value.optInt("status") != 2) live.remove(id)
+        synchronized(changes) { changes.value = changes.value + 1 }
     }
     @Synchronized fun enqueue(c: Context, url: String, meta: DownloadMeta, origin: String = SiteNodes.origin) {
         var id = -System.currentTimeMillis()
@@ -57,8 +66,10 @@ internal object DownloadStore {
                 0, DownloadMeta.from(r.getJSONObject("meta")), r.optLong("speed"), r.optString("detail"),
                 r.optString("uri"), r.optString("mime", "application/octet-stream"), true,
                 r.optInt("currentRetry", 0), r.optInt("retryLimit", 0)).let { item ->
+                val current = live[id]
+                val shown = if (item.status == 2 && current != null) item.copy(bytes = current.bytes, total = current.total, speed = current.speed) else item
                 val code = r.optString("errorCode")
-                if (code.isEmpty()) item else item.copy(detail = "${item.detail}（错误码：$code）")
+                if (code.isEmpty()) shown else shown.copy(detail = "${shown.detail}（错误码：$code）")
             }
         }
         val p = legacy(c)

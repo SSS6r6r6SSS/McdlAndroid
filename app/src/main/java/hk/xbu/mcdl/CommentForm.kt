@@ -34,7 +34,7 @@ internal fun CommentForm(replyTo: PublicComment?, onClose: () -> Unit, onSuccess
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(content, { content = it.take(2000) }, label = { Text("内容（支持 Markdown，最多2000字）") }, minLines = 4, modifier = Modifier.fillMaxWidth())
             } else if (!busy && error.isEmpty()) key(attempt) {
-                Turnstile(origin) { token ->
+                Turnstile(origin, purpose = "comment") { token ->
                     if (!busy) {
                         busy = true
                         scope.launch {

@@ -74,6 +74,8 @@ class DownloadService : Service() {
     private fun run(id: Long, transfer: FileTransfer, settings: DownloadSettings) {
         var lastTime = SystemClock.elapsedRealtime()
         var lastBytes = DownloadStore.stage(this, id).length()
+        var lastLiveTime = 0L
+        var currentSpeed = 0L
         try {
             val row = DownloadStore.row(this, id) ?: return
             if (row.optInt("status") != 2 || stopping) transfer.cancel()
@@ -85,8 +87,13 @@ class DownloadService : Service() {
                     }
                 }, { bytes, total, attempt ->
                     val now = SystemClock.elapsedRealtime()
+                    if (now - lastLiveTime >= 80 || bytes == total) {
+                        if (!stopping) DownloadStore.publishProgress(id, bytes, total, currentSpeed)
+                        lastLiveTime = now
+                    }
                     if (now - lastTime >= 700 || bytes == total) {
                         val speed = if (now > lastTime) ((bytes - lastBytes).coerceAtLeast(0) * 1000 / (now - lastTime)) else 0
+                        currentSpeed = speed
                         DownloadStore.update(this, id) {
                             if (it.optInt("status") == 2 && !stopping) it.put("bytes", bytes).put("total", total).put("speed", speed)
                                 .put("currentRetry", attempt - 1)

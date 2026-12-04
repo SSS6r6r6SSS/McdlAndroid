@@ -12,7 +12,7 @@ class SiteNodesTest {
         assertEquals("https://node.test/", nodeOrigin("https://NODE.test:443/"))
     }
     @Test fun onlyMainAndTrustedListWithPlainNames() {
-        assertEquals(listOf(SiteNode("主站（默认）", MAIN_ORIGIN)), parseNodes(""))
+        assertEquals(listOf(SiteNode("主站（默认） -天翼云盘节点", MAIN_ORIGIN)), parseNodes(""))
         val nodes = parseNodes("**中国香港** [节点](https://node.test)|https://node.test\n重复|https://node.test/\n非法|http://bad.test\n主站|$MAIN_ORIGIN")
         assertEquals(2, nodes.size)
         assertEquals("中国香港 节点", nodes[1].name)

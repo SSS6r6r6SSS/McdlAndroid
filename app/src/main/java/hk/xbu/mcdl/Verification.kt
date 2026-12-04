@@ -188,17 +188,24 @@ internal class VerificationAttempt {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun Turnstile(origin: String, onToken: (String) -> Unit) {
+internal fun Turnstile(origin: String, purpose: String = "download", onToken: (String) -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    var siteKey by remember(attempt) { mutableStateOf<String?>(null) }
-    var error by remember(attempt) { mutableStateOf("") }
-    var received by remember(attempt) { mutableStateOf(false) }
-    val session = remember(attempt) { VerificationAttempt() }
+    var siteKey by remember(origin, purpose, attempt) { mutableStateOf<String?>(null) }
+    var error by remember(origin, purpose, attempt) { mutableStateOf("") }
+    var received by remember(origin, purpose, attempt) { mutableStateOf(false) }
+    val session = remember(origin, purpose, attempt) { VerificationAttempt() }
     DisposableEffect(session) { onDispose { session.close() } }
     val callback by rememberUpdatedState(onToken)
-    LaunchedEffect(attempt) {
+    LaunchedEffect(origin, purpose, attempt) {
         try {
-            siteKey = Api.json("api/turnstile/config", origin = origin).optString("siteKey").takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,256}")) }
+            val config = Api.json("api/turnstile/config", origin = origin)
+            val enabledField = if (purpose == "comment") "commentEnabled" else "downloadEnabled"
+            // 仅服务端明确返回布尔 false 时免验证；缺字段和格式错误均维持验证。
+            if (config.opt(enabledField) == false) {
+                if (session.complete()) { received = true; callback("") }
+                return@LaunchedEffect
+            }
+            siteKey = config.optString("siteKey").takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,256}")) }
                 ?: throw ApiFailure("验证站点配置无效。")
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { error = "无法加载验证配置，请检查网络并重试。" }

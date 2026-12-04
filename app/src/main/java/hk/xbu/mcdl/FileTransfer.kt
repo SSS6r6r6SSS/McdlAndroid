@@ -113,7 +113,15 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
                     info = ResumeInfo(finalUrl, response.header("ETag").orEmpty().takeUnless { it.startsWith("W/") }.orEmpty(),
                         response.header("Last-Modified").orEmpty(), total)
                     metadata(info, response.header("Content-Disposition"), response.header("Content-Type")?.substringBefore(';'))
-                    val parallel = threads > 1 && total > 0 && info.validator.isNotEmpty() && response.header("Accept-Ranges").equals("bytes", true)
+                    var parallel = threads > 1 && total > 1 && info.validator.isNotEmpty() && response.header("Accept-Ranges").equals("bytes", true)
+                    if (!parallel && threads > 1 && total > 1 && info.validator.isNotEmpty()) {
+                        // 不少网盘支持Range却不返回Accept-Ranges，使用实际206响应确认。
+                        val (probe, _) = request(info.url, 0L, 0L)
+                        probe.use {
+                            validate(probe)
+                            if (probe.code == 206) { range(probe, 0L, 0L); parallel = true }
+                        }
+                    }
                     if (!parallel) {
                         RandomAccessFile(file, "rw").use { sink ->
                             if (!resumed) sink.setLength(0)
@@ -142,6 +150,8 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
                                 val pool = Executors.newFixedThreadPool(threads)
                                 checkTime()
                                 val base = file.length()
+                                val transferred = java.util.concurrent.atomic.AtomicLong(base)
+                                val progressLock = Any()
                                 val spans = (0 until threads).mapNotNull { index ->
                                     val start = base + index * 4L * 1024 * 1024
                                     if (start >= total) null else start to minOf(total - 1, start + 4L * 1024 * 1024 - 1)
@@ -163,6 +173,9 @@ internal class FileTransfer(private val client: OkHttpClient = OkHttpClient.Buil
                                                     count += n
                                                     if (count > span.second - span.first + 1) throw TransferFailure("分块超出范围")
                                                     sink.write(buffer, 0, n)
+                                                    synchronized(progressLock) {
+                                                        progress(transferred.addAndGet(n.toLong()), total, attempt)
+                                                    }
                                                 }
                                                 if (count != span.second - span.first + 1) throw IOException("分块不完整")
                                             }

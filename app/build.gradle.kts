@@ -14,7 +14,7 @@ val signingValues = Properties().apply {
 }
 
 android { namespace = "hk.xbu.mcdl"; compileSdk = 35
-    defaultConfig { applicationId = "hk.xbu.mcdl"; minSdk = 26; targetSdk = 35; versionCode = 11; versionName = "1.7" }
+    defaultConfig { applicationId = "hk.xbu.mcdl"; minSdk = 26; targetSdk = 35; versionCode = 12; versionName = "1.7.1" }
     signingConfigs {
         if (signingFile.isFile) create("privateRelease") {
             storeFile = signingFile.parentFile.resolve(signingValues.getProperty("storeFile"))

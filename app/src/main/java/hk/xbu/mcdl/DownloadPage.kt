@@ -140,11 +140,19 @@ fun DownloadPage(onRetry: (DownloadMeta) -> Unit) {
         }
     }
     LaunchedEffect(Unit) {
-        while (true) {
+        DownloadStore.changes.collect {
             try { downloads = withContext(Dispatchers.IO) { DownloadStore.query(context) } }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = "无法读取下载记录，请稍后重试。" }
-            delay(1000)
+        }
+    }
+    // 兼容旧系统DownloadManager任务；自管下载由进度事件立即刷新。
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            try { downloads = withContext(Dispatchers.IO) { DownloadStore.query(context) } }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = "无法读取下载记录，请稍后重试。" }
         }
     }
     cancel?.let { item -> AlertDialog(onDismissRequest = { cancel = null }, title = { Text("确认取消${if (removeAfterCancel) "并删除记录" else "下载"}？") },

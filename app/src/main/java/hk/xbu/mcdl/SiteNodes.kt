@@ -17,14 +17,15 @@ internal fun nodeOrigin(raw: String): String? = runCatching {
     "https://${uri.host.lowercase()}/"
 }.getOrNull()
 internal fun parseNodes(text: String): List<SiteNode> = buildList {
-    add(SiteNode("主站（默认）", MAIN_ORIGIN))
+    add(SiteNode("主站（默认） -天翼云盘节点", MAIN_ORIGIN))
     text.lineSequence().take(200).forEach { line ->
         if (line.count { it == '|' } != 1) return@forEach
         val origin = nodeOrigin(line.substringAfter('|').trim()) ?: return@forEach
         val name = line.substringBefore('|').replace(Regex("!?\\[([^]]*)]\\([^)]*\\)"), "$1")
             .replace(Regex("<[^>]*>"), "").replace(Regex("[*_`~#]"), "")
             .filterNot { it.isISOControl() }.trim().take(80).ifBlank { URI(origin).host }
-        if (none { it.origin == origin }) add(SiteNode(name, origin))
+        val displayName = if (origin == "https://mcdl.xbwf.top/" && !name.contains("-移动云盘节点")) "$name -移动云盘节点" else name
+        if (none { it.origin == origin }) add(SiteNode(displayName, origin))
     }
 }
 internal class NodeSelection(initial: String) {
